@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>v2.9 Balanced</title>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        :root { --neon-blue: #00f2ff; --neon-green: #39ff14; --dark-bg: #030507; }
+        body { background-color: var(--dark-bg); color: #e0faff; font-family: 'Share Tech Mono', monospace; margin: 0; padding: 10px; overflow: hidden; }
+        #app { border: 2px solid #1a3a4a; border-radius: 12px; padding: 15px; height: 92vh; display: flex; flex-direction: column; justify-content: space-around; }
+        
+        /* 視認性と美しさのバランス */
+        .val-container { text-align: center; }
+        .val-display { font-size: 5.5rem; font-weight: bold; line-height: 1; margin: 5px 0; font-variant-numeric: tabular-nums; }
+        #h-val { color: var(--neon-green); text-shadow: 0 0 15px rgba(57, 255, 20, 0.5); }
+        #x-val { color: var(--neon-blue); text-shadow: 0 0 15px rgba(0, 242, 255, 0.5); }
+        .label { font-size: 1.1rem; color: #88a; letter-spacing: 5px; text-transform: uppercase; }
+
+        .panel { background: #111; border: 1px solid #2a4a5a; padding: 12px; border-radius: 10px; }
+        input { width: 100%; background: #000; border: 1px solid #2a4a5a; color: var(--neon-green); font-size: 1.8rem; padding: 8px; text-align: center; margin-bottom: 8px; border-radius: 6px; }
+        .btn { width: 100%; padding: 20px; font-weight: bold; font-size: 1.5rem; border-radius: 10px; border: none; margin-top: 8px; cursor: pointer; }
+        .btn-se { background: var(--neon-blue); color: #000; }
+        .btn-7 { background: #444; color: #fff; }
+        .hidden { display: none; }
+        #status { text-align: center; color: var(--neon-blue); font-size: 0.8rem; letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="val-container">
+            <div class="label">h:Height</div>
+            <div id="h-val" class="val-display">0.000</div>
+        </div>
+        
+        <div class="val-container">
+            <div class="label">x:Long</div>
+            <div id="x-val" class="val-display">0.000</div>
+        </div>
+
+        <div id="setup">
+            <div class="panel">
+                <input type="tel" id="linkID" value="7777" maxlength="4" placeholder="4-Digit ID">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <input type="number" id="mountZ" value="1.75" step="0.01">
+                    <input type="number" id="mountX" value="0.80" step="0.01">
+                </div>
+            </div>
+            <button id="seBtn" class="btn btn-se">SE 配信開始</button>
+            <button id="sevenBtn" class="btn btn-7">7 受信開始</button>
+        </div>
+        <div id="status">SYSTEM READY</div>
+    </div>
+
+    <script>
+        let peer, conn;
+        const hDisp = document.getElementById('h-val'), xDisp = document.getElementById('x-val'), status = document.getElementById('status');
+        const salt = "tsts-v29-";
+
+        document.getElementById('seBtn').onclick = async () => {
+            if (DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission();
+            peer = new Peer(salt + document.getElementById('linkID').value);
+            peer.on('open', () => { 
+                status.innerText = "ONLINE / ID: " + document.getElementById('linkID').value;
+                document.getElementById('setup').classList.add('hidden'); 
+                startEngine(); 
+            });
+            peer.on('connection', (c) => { conn = c; status.innerText = "LINKED"; });
+        };
+
+        document.getElementById('sevenBtn').onclick = () => {
+            peer = new Peer();
+            peer.on('open', () => {
+                const c = peer.connect(salt + document.getElementById('linkID').value);
+                c.on('open', () => { 
+                    status.innerText = "CONNECTED"; 
+                    document.getElementById('setup').classList.add('hidden'); 
+                });
+                c.on('data', (d) => { hDisp.innerText = d.h; xDisp.innerText = d.x; });
+            });
+        };
+
+        function startEngine() {
+            let h = 0.5, x = 0.95;
+            window.addEventListener('devicemotion', (e) => {
+                const acc = e.accelerationIncludingGravity, rot = e.rotationRate;
+                if (!acc || !rot) return;
+                const mZ = parseFloat(document.getElementById('mountZ').value), mX = parseFloat(document.getElementById('mountX').value);
+                const roll = (rot.alpha || 0) * (Math.PI / 180), pitch = (rot.beta || 0) * (Math.PI / 180);
+                if (Math.abs(roll) > 0.1) h += (mZ - (Math.abs(acc.y) / (Math.abs(roll) + 0.05)) * 0.12 - h) * 0.03;
+                if (Math.abs(pitch) > 0.1) x += (mX - (acc.z / (Math.abs(pitch) + 0.05)) * 0.08 - x) * 0.03;
+                hDisp.innerText = h.toFixed(3); xDisp.innerText = x.toFixed(3);
+                if (conn && conn.open) conn.send({ h: h.toFixed(3), x: x.toFixed(3) });
+            });
+        }
+    </script>
+</body>
+</html>
